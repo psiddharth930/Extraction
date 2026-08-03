@@ -1,0 +1,14 @@
+# Environment variables
+.env
+
+# Chroma vector database storage
+chroma_db/
+data/
+
+# Python cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Streamlit
+.streamlit/
