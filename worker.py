@@ -21,8 +21,8 @@ class SafeGeminiEmbeddings(GoogleGenerativeAIEmbeddings):
 
 embeddings = SafeGeminiEmbeddings(model="models/gemini-embedding-2")
 
-print("🚀 Background Worker Started!")
-print(f"👀 Monitoring '{PENDING_DIR}' for new PDFs...")
+print("Background Worker Started!")
+print(f"Monitoring '{PENDING_DIR}' for new PDFs...")
 
 while True:
     try:
@@ -33,7 +33,7 @@ while True:
             pending_path = os.path.join(PENDING_DIR, file_name)
             completed_path = os.path.join(COMPLETED_DIR, file_name)
             
-            print(f"\n[📥 INGESTING] Picked up: {file_name}")
+            print(f"\n[INGESTING] Picked up: {file_name}")
             
             # 1. Load PDF
             print("   -> Reading PDF...")
@@ -55,10 +55,10 @@ while True:
             
             # 4. Move to completed
             shutil.move(pending_path, completed_path)
-            print(f"[✅ SUCCESS] Processed {file_name} and moved to completed queue.")
+            print(f"[SUCCESS] Processed {file_name} and moved to completed queue.")
             
     except Exception as e:
-        print(f"[❌ ERROR] An error occurred: {e}")
+        print(f"[ERROR] An error occurred: {e}")
         
     # Sleep to prevent high CPU usage (Polling every 5 seconds)
     time.sleep(5)

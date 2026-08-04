@@ -16,10 +16,10 @@ from langchain_core.documents import Document
 load_dotenv()
 
 st.set_page_config(page_title="PDF Data Extractor & QA", layout="wide")
-st.title("📄 PDF Key-Value Extractor & AI Chat (Gemini)")
+st.title("PDF Key-Value Extractor & AI Chat (Gemini)")
 
 if not os.getenv("GOOGLE_API_KEY") or os.getenv("GOOGLE_API_KEY") == "your_api_key_here":
-    st.warning("⚠️ Please open the `.env` file in the Extraction folder and paste your GOOGLE_API_KEY to start.")
+    st.warning("Please open the `.env` file in the Extraction folder and paste your GOOGLE_API_KEY to start.")
     st.stop()
 
 # Bug Fix: The GoogleGenerativeAIEmbeddings class has a bug with batch processing in ChromaDB.
@@ -88,7 +88,7 @@ if file_path_to_process:
     # ---------------------------------------------------------
     # FEATURE 1: Global Key-Value Extraction
     # ---------------------------------------------------------
-    st.subheader("📊 Extracted Data")
+    st.subheader("Extracted Data")
     
     # We use a JSON Output parser to force Gemini to return a clean dictionary
     json_parser = JsonOutputParser()
@@ -121,7 +121,7 @@ if file_path_to_process:
                 
     if "extracted_data" in st.session_state:
         st.write("### Results")
-        tab1, tab2 = st.tabs(["📊 Formatted Table", "💻 Raw JSON"])
+        tab1, tab2 = st.tabs(["Formatted Table", "Raw JSON"])
         
         with tab1:
             if isinstance(st.session_state.extracted_data, dict):
@@ -137,7 +137,7 @@ if file_path_to_process:
     # ---------------------------------------------------------
     # FEATURE 2: RAG (Vector Database Q&A)
     # ---------------------------------------------------------
-    st.subheader("💬 Ask questions about the document")
+    st.subheader("Ask questions about the document")
     
     # Process for RAG
     with st.spinner("Connecting to Vector Database..."):
