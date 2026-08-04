@@ -9,14 +9,22 @@ During the development of this project, several key architectural decisions were
 ### 1. Dual-Pipeline Processing
 Instead of just building a standard chatbot, this app routes data into two distinct pipelines:
 - **Global Extraction (JSON):** The entire document is analyzed to dynamically extract all key-value pairs into structured JSON. In a production environment, this data would be ingested into a relational database (like PostgreSQL) for analytics.
-- **Semantic Search (RAG):** The document is chunked and embedded into a Vector Database. This allows employees to ask natural language questions (e.g., "What does clause 5 state?") without needing to write complex SQL queries.
+- **Semantic Search (RAG):** The document is chunked and embedded into a Vector Database. This allows employees to ask natural language questions (e.g., "Does this invoice include any hardware items that come with a warranty?") without needing to write complex SQL queries.
 
-### 2. Persistent Local Storage (Simulating Object Storage)
-Enterprise systems do not store millions of PDFs in memory or inside SQL BLOBs. 
-- **Object Storage Simulation:** Uploaded PDFs are permanently written to a local `data/` directory, simulating an Object Storage bucket (like AWS S3 or on-premise MinIO).
+### 2. Asynchronous Queue Processing (Decoupled Architecture)
+To prevent the web browser from freezing when users upload massive documents, the application is strictly decoupled:
+- **Ingestion (`app.py`):** The Streamlit app acts only as the UI, dumping uploaded PDFs into a file-based queue (`data/pending/`) and returning immediately.
+- **Background Worker (`worker.py`):** A constantly running background script monitors the queue, generates the embeddings asynchronously, updates the database, and moves the document to `data/completed/`.
+
+### 3. Ensemble Hybrid Search (Overcoming LLM Limitations)
+Standard dense vector search struggles to find exact alphanumeric strings (like "Invoice #INV-3337"). 
+- **The Fix:** We implemented LangChain's `EnsembleRetriever`. It simultaneously queries a traditional BM25 keyword index (for exact string matching) and the ChromaDB vector store (for semantic meaning), merging and re-ranking the best results. This ensures the RAG chatbot never misses exact IDs.
+
+### 4. Persistent Storage & Stateful UI
+- **Stateful Chat:** The Streamlit application leverages `st.session_state` to maintain a persistent chat history and preserve extracted JSON tables, preventing the UI from wiping data when the user interacts with it.
 - **Persistent Vectors:** The ChromaDB instance is explicitly configured with `persist_directory="./chroma_db"` to ensure vector data survives server restarts.
 
-### 3. Overcoming SDK Batching Bugs (OOP)
+### 5. Overcoming SDK Batching Bugs (OOP)
 A known bug exists in the `langchain-google-genai` SDK where batching texts to the Gemini embedding API causes an `IndexError` due to dropped chunks.
 - **The Fix:** We utilized Object-Oriented Programming (OOP) to create a `SafeGeminiEmbeddings` subclass that overrides the `embed_documents` method. By forcing the system to process chunks iteratively rather than in a buggy batch, we ensured 100% reliability while maintaining a pure Gemini tech stack.
 
@@ -53,7 +61,15 @@ A known bug exists in the `langchain-google-genai` SDK where batching texts to t
    GOOGLE_API_KEY="your_actual_api_key_here"
    ```
 
-5. **Run the Application:**
+5. **Run the Background Worker (The Decoupled Queue):**
+   Open a separate terminal, navigate to the project directory, and activate the virtual environment. Then run:
+   ```bash
+   python worker.py
+   ```
+   *This script runs endlessly, monitoring the queue and generating AI embeddings asynchronously.*
+
+6. **Run the Web Application:**
+   In your original terminal, run:
    ```bash
    streamlit run app.py
    ```
@@ -83,7 +99,15 @@ A known bug exists in the `langchain-google-genai` SDK where batching texts to t
    GOOGLE_API_KEY="your_actual_api_key_here"
    ```
 
-5. **Run the Application:**
+5. **Run the Background Worker (The Decoupled Queue):**
+   Open a separate command prompt, navigate to the project directory, and activate the virtual environment. Then run:
+   ```cmd
+   python worker.py
+   ```
+   *This script runs endlessly, monitoring the queue and generating AI embeddings asynchronously.*
+
+6. **Run the Web Application:**
+   In your original command prompt, run:
    ```cmd
    streamlit run app.py
    ```
@@ -91,8 +115,10 @@ A known bug exists in the `langchain-google-genai` SDK where batching texts to t
 ---
 
 ## Project Structure
-- `app.py`: The core Streamlit application handling UI, Extraction, and RAG logic.
+- `app.py`: The web server. Handles the UI and acts as the ingestion point, dumping files into the queue.
+- `worker.py`: The asynchronous background service. Processes queued files, generates embeddings, and updates the database.
 - `requirements.txt`: Python dependencies.
-- `data/`: The local directory where uploaded PDFs are permanently stored.
+- `data/pending/`: The file-based Message Queue for unprocessed documents.
+- `data/completed/`: Storage for fully processed documents.
 - `chroma_db/`: The persistent local storage for the Vector Database.
 - `.gitignore`: Configured to protect API keys (`.env`) and prevent committing heavy database files.

@@ -1,9 +1,6 @@
 import os
-import tempfile
-import json
 import streamlit as st
 from dotenv import load_dotenv
-
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -12,14 +9,15 @@ from langchain_core.prompts import PromptTemplate, ChatPromptTemplate
 from langchain_core.output_parsers import JsonOutputParser
 from langchain_classic.chains import create_retrieval_chain
 from langchain_classic.chains.combine_documents import create_stuff_documents_chain
+from langchain_classic.retrievers import EnsembleRetriever
+from langchain_community.retrievers import BM25Retriever
+from langchain_core.documents import Document
 
-# Load environment variables (API Key)
 load_dotenv()
 
 st.set_page_config(page_title="PDF Data Extractor & QA", layout="wide")
 st.title("📄 PDF Key-Value Extractor & AI Chat (Gemini)")
 
-# Check if API key is provided
 if not os.getenv("GOOGLE_API_KEY") or os.getenv("GOOGLE_API_KEY") == "your_api_key_here":
     st.warning("⚠️ Please open the `.env` file in the Extraction folder and paste your GOOGLE_API_KEY to start.")
     st.stop()
@@ -39,16 +37,18 @@ def get_llm_and_embeddings():
 
 llm, embeddings = get_llm_and_embeddings()
 
-# Ensure data directory exists
-data_dir = "data"
-os.makedirs(data_dir, exist_ok=True)
+# Ensure data directories exist
+pending_dir = "data/pending"
+completed_dir = "data/completed"
+os.makedirs(pending_dir, exist_ok=True)
+os.makedirs(completed_dir, exist_ok=True)
 
 # Sidebar for file upload or selection
 with st.sidebar:
     st.header("Document Management")
     
-    # Check for existing files
-    existing_files = [f for f in os.listdir(data_dir) if f.endswith('.pdf')]
+    # Check for existing completed files
+    existing_files = [f for f in os.listdir(completed_dir) if f.endswith('.pdf')]
     
     selected_file = None
     if existing_files:
@@ -61,16 +61,24 @@ with st.sidebar:
 file_path_to_process = None
 
 if uploaded_file is not None:
-    # Save new file
-    file_path_to_process = os.path.join(data_dir, uploaded_file.name)
-    with open(file_path_to_process, "wb") as f:
+    # Save new file to pending queue
+    pending_path = os.path.join(pending_dir, uploaded_file.name)
+    with open(pending_path, "wb") as f:
         f.write(uploaded_file.getbuffer())
-    st.sidebar.success("New file saved!")
+    st.sidebar.success("File uploaded to queue! Check terminal running `worker.py`.")
 elif selected_file and selected_file != "-- Select --":
-    # Use existing file
-    file_path_to_process = os.path.join(data_dir, selected_file)
+    # Use existing completed file
+    file_path_to_process = os.path.join(completed_dir, selected_file)
 
 if file_path_to_process:
+    # Reset session state if the file changes so we don't show old data
+    if "current_file" not in st.session_state or st.session_state.current_file != file_path_to_process:
+        st.session_state.current_file = file_path_to_process
+        if "extracted_data" in st.session_state:
+            del st.session_state.extracted_data
+        if "messages" in st.session_state:
+            del st.session_state.messages
+
     with st.spinner("Parsing PDF..."):
         # Load PDF
         loader = PyPDFLoader(file_path_to_process)
@@ -106,21 +114,23 @@ if file_path_to_process:
     if st.button("Extract All Key-Value Pairs"):
         with st.spinner("Extracting data (this may take a moment)..."):
             try:
-                # If the text is massive, this might hit context limits, but Gemini 1.5 Flash has a 1M token window!
-                extracted_data = extraction_chain.invoke({"text": full_text})
-                st.write("### Results")
-                tab1, tab2 = st.tabs(["📊 Formatted Table", "💻 Raw JSON"])
-                
-                with tab1:
-                    if isinstance(extracted_data, dict):
-                        st.table([{"Key": k, "Value": v} for k, v in extracted_data.items()])
-                    else:
-                        st.write("Could not parse as a dictionary.")
-                
-                with tab2:
-                    st.json(extracted_data)
+                # Store the result in session_state so it survives screen refreshes
+                st.session_state.extracted_data = extraction_chain.invoke({"text": full_text})
             except Exception as e:
                 st.error(f"Failed to extract data. Error: {e}")
+                
+    if "extracted_data" in st.session_state:
+        st.write("### Results")
+        tab1, tab2 = st.tabs(["📊 Formatted Table", "💻 Raw JSON"])
+        
+        with tab1:
+            if isinstance(st.session_state.extracted_data, dict):
+                st.table([{"Key": k, "Value": v} for k, v in st.session_state.extracted_data.items()])
+            else:
+                st.write("Could not parse as a dictionary.")
+        
+        with tab2:
+            st.json(st.session_state.extracted_data)
 
     st.divider()
 
@@ -130,27 +140,57 @@ if file_path_to_process:
     st.subheader("💬 Ask questions about the document")
     
     # Process for RAG
-    with st.spinner("Building Vector Database for Q&A..."):
+    with st.spinner("Connecting to Vector Database..."):
         if "vector_db" not in st.session_state:
-            # Chunk the document
-            text_splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
-            chunks = text_splitter.split_documents(pages)
-            
-            # Embed and store in ChromaDB (persisted locally)
-            vectorstore = Chroma.from_documents(
-                documents=chunks, 
-                embedding=embeddings,
-                persist_directory="./chroma_db"
+            # The background worker has already created the embeddings.
+            # We just load the existing database.
+            vectorstore = Chroma(
+                persist_directory="./chroma_db",
+                embedding_function=embeddings
             )
             st.session_state.vector_db = vectorstore
-            st.session_state.retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
             
-            st.success("Vector Database created successfully!")
+            # Fetch all documents to build the BM25 Index
+            all_docs_dict = vectorstore.get()
+            
+            # Reconstruct Document objects
+            docs = []
+            if all_docs_dict['documents']:
+                for t, m in zip(all_docs_dict['documents'], all_docs_dict['metadatas']):
+                    docs.append(Document(page_content=t, metadata=m))
+            
+            chroma_retriever = vectorstore.as_retriever(search_kwargs={"k": 3})
+            
+            if docs:
+                bm25_retriever = BM25Retriever.from_documents(docs)
+                bm25_retriever.k = 3
+                
+                ensemble_retriever = EnsembleRetriever(
+                    retrievers=[bm25_retriever, chroma_retriever],
+                    weights=[0.5, 0.5]
+                )
+                st.session_state.retriever = ensemble_retriever
+            else:
+                st.session_state.retriever = chroma_retriever
+            
+            st.success("Vector Database connected!")
 
-    # Chat interface
-    user_query = st.text_input("Ask a specific question (e.g., 'What is the total amount?' or 'Why was this rejected?'):")
-    
-    if user_query:
+    # Chat interface using Streamlit session state
+    if "messages" not in st.session_state:
+        st.session_state.messages = []
+
+    # Display chat messages from history on app rerun
+    for message in st.session_state.messages:
+        with st.chat_message(message["role"]):
+            st.markdown(message["content"])
+
+    # React to user input
+    if prompt := st.chat_input("Ask a specific question (e.g., 'What is the payment status?'):"):
+        # Display user message in chat message container
+        st.chat_message("user").markdown(prompt)
+        # Add user message to chat history
+        st.session_state.messages.append({"role": "user", "content": prompt})
+
         with st.spinner("Searching document..."):
             qa_prompt = ChatPromptTemplate.from_template("""
             Answer the following question based only on the provided context:
@@ -165,9 +205,14 @@ if file_path_to_process:
             document_chain = create_stuff_documents_chain(llm, qa_prompt)
             retrieval_chain = create_retrieval_chain(st.session_state.retriever, document_chain)
             
-            response = retrieval_chain.invoke({"input": user_query})
-            st.write("### Answer")
-            st.info(response["answer"])
+            response = retrieval_chain.invoke({"input": prompt})
+            answer = response["answer"]
+            
+            # Display assistant response in chat message container
+            with st.chat_message("assistant"):
+                st.markdown(answer)
+            # Add assistant response to chat history
+            st.session_state.messages.append({"role": "assistant", "content": answer})
 
     st.success(f"Working with file `{file_path_to_process}`. Database persisted at `./chroma_db/`")
 
