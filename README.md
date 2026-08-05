@@ -22,7 +22,7 @@ Standard dense vector search struggles to find exact alphanumeric strings (like 
 
 ### 4. Persistent Storage & Stateful UI
 - **Stateful Chat:** The Streamlit application leverages `st.session_state` to maintain a persistent chat history and preserve extracted JSON tables, preventing the UI from wiping data when the user interacts with it.
-- **Persistent Vectors:** The Qdrant instance is explicitly configured with `path="./qdrant_db"` to ensure vector data survives server restarts.
+- **Cloud Vector Database:** The system now connects directly to Qdrant Cloud using environment credentials (`QDRANT_URL` and `QDRANT_API_KEY`), ensuring enterprise-grade scale and completely eliminating concurrent file-locking issues found in local databases.
 
 ### 5. Overcoming SDK Batching Bugs (OOP)
 A known bug exists in the `langchain-google-genai` SDK where batching texts to the Gemini embedding API causes an `IndexError` due to dropped chunks.
@@ -55,10 +55,12 @@ A known bug exists in the `langchain-google-genai` SDK where batching texts to t
    pip install -r requirements.txt
    ```
 
-4. **Configure your API Key:**
-   Create a `.env` file in the root directory (or rename the existing placeholder) and add your key:
+4. **Configure your Environment Variables:**
+   Create a `.env` file in the root directory (or rename the existing placeholder) and add your keys. You will need a free Qdrant Cloud account (cloud.qdrant.io):
    ```bash
    GOOGLE_API_KEY="your_actual_api_key_here"
+   QDRANT_URL="https://your-cluster-url.qdrant.io:6333"
+   QDRANT_API_KEY="your_qdrant_api_key_here"
    ```
 
 5. **Run the Background Worker (The Decoupled Queue):**
@@ -68,7 +70,13 @@ A known bug exists in the `langchain-google-genai` SDK where batching texts to t
    ```
    *This script runs endlessly, monitoring the queue and generating AI embeddings asynchronously.*
 
-6. **Run the Web Application:**
+6. **Build the Initial Knowledge Base (Optional):**
+   To populate your Qdrant Cloud cluster with historical data (the CORD dataset), run:
+   ```bash
+   python build_kb.py
+   ```
+
+7. **Run the Web Application:**
    In your original terminal, run:
    ```bash
    streamlit run app.py
@@ -93,10 +101,12 @@ A known bug exists in the `langchain-google-genai` SDK where batching texts to t
    pip install -r requirements.txt
    ```
 
-4. **Configure your API Key:**
-   Create a `.env` file in the root directory and add your key:
+4. **Configure your Environment Variables:**
+   Create a `.env` file in the root directory and add your keys. You will need a free Qdrant Cloud account (cloud.qdrant.io):
    ```text
    GOOGLE_API_KEY="your_actual_api_key_here"
+   QDRANT_URL="https://your-cluster-url.qdrant.io:6333"
+   QDRANT_API_KEY="your_qdrant_api_key_here"
    ```
 
 5. **Run the Background Worker (The Decoupled Queue):**
@@ -106,7 +116,13 @@ A known bug exists in the `langchain-google-genai` SDK where batching texts to t
    ```
    *This script runs endlessly, monitoring the queue and generating AI embeddings asynchronously.*
 
-6. **Run the Web Application:**
+6. **Build the Initial Knowledge Base (Optional):**
+   To populate your Qdrant Cloud cluster with historical data (the CORD dataset), run:
+   ```cmd
+   python build_kb.py
+   ```
+
+7. **Run the Web Application:**
    In your original command prompt, run:
    ```cmd
    streamlit run app.py
@@ -120,5 +136,5 @@ A known bug exists in the `langchain-google-genai` SDK where batching texts to t
 - `requirements.txt`: Python dependencies.
 - `data/pending/`: The file-based Message Queue for unprocessed documents.
 - `data/completed/`: Storage for fully processed documents.
-- `qdrant_db/`: The persistent local storage for the Vector Database.
+- `build_kb.py`: Utility script to download the CORD dataset and bulk-upload it to the Qdrant Cloud knowledge base.
 - `.gitignore`: Configured to protect API keys (`.env`) and prevent committing heavy database files.
