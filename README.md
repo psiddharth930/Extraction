@@ -18,11 +18,11 @@ To prevent the web browser from freezing when users upload massive documents, th
 
 ### 3. Ensemble Hybrid Search (Overcoming LLM Limitations)
 Standard dense vector search struggles to find exact alphanumeric strings (like "Invoice #INV-3337"). 
-- **The Fix:** We implemented LangChain's `EnsembleRetriever`. It simultaneously queries a traditional BM25 keyword index (for exact string matching) and the ChromaDB vector store (for semantic meaning), merging and re-ranking the best results. This ensures the RAG chatbot never misses exact IDs.
+- **The Fix:** We implemented LangChain's `EnsembleRetriever`. It simultaneously queries a traditional BM25 keyword index (for exact string matching) and the Qdrant vector store (for semantic meaning), merging and re-ranking the best results. This ensures the RAG chatbot never misses exact IDs.
 
 ### 4. Persistent Storage & Stateful UI
 - **Stateful Chat:** The Streamlit application leverages `st.session_state` to maintain a persistent chat history and preserve extracted JSON tables, preventing the UI from wiping data when the user interacts with it.
-- **Persistent Vectors:** The ChromaDB instance is explicitly configured with `persist_directory="./chroma_db"` to ensure vector data survives server restarts.
+- **Persistent Vectors:** The Qdrant instance is explicitly configured with `path="./qdrant_db"` to ensure vector data survives server restarts.
 
 ### 5. Overcoming SDK Batching Bugs (OOP)
 A known bug exists in the `langchain-google-genai` SDK where batching texts to the Gemini embedding API causes an `IndexError` due to dropped chunks.
@@ -120,5 +120,5 @@ A known bug exists in the `langchain-google-genai` SDK where batching texts to t
 - `requirements.txt`: Python dependencies.
 - `data/pending/`: The file-based Message Queue for unprocessed documents.
 - `data/completed/`: Storage for fully processed documents.
-- `chroma_db/`: The persistent local storage for the Vector Database.
+- `qdrant_db/`: The persistent local storage for the Vector Database.
 - `.gitignore`: Configured to protect API keys (`.env`) and prevent committing heavy database files.

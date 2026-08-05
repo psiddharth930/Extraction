@@ -3,6 +3,11 @@ langchain
 langchain-community
 langchain-google-genai
 pypdf
-chromadb
+qdrant-client
+langchain-qdrant
 python-dotenv
 rank_bm25
+pytesseract
+pdf2image
+Pillow
+datasets
