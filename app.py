@@ -53,7 +53,7 @@ with st.sidebar:
     if existing_files:
         selected_file = st.selectbox("Select a previously uploaded file:", ["-- Select --"] + existing_files)
     
-    st.divider()
+    # st.divider()
     uploaded_file = st.file_uploader("Or upload a new PDF file:", type=["pdf"])
 
 # Determine which file to process
