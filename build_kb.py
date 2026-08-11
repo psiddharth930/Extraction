@@ -8,7 +8,7 @@ from app import SafeGeminiEmbeddings
 embeddings = SafeGeminiEmbeddings(model="models/gemini-embedding-2")
 import os
 from dotenv import load_dotenv
-load_dotenv()
+# load_dotenv()
 
 def process_dataset(dataset_name, split, max_docs, source_tag):
     print(f"\n[DOWNLOADING] Dataset: {dataset_name} ({max_docs} docs)...")
