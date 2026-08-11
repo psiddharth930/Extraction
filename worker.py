@@ -80,12 +80,12 @@ while True:
             )
             chunks = [doc]
             
-            # 3. Generating Embeddings (The heavy lifting)
+            # 3. Mark the source file as complete before starting the database write.
+            shutil.move(pending_path, completed_path)
+
+            # 4. Generating Embeddings (The heavy lifting)
             print(f"   -> Generating embeddings for {len(chunks)} chunks (this takes time)...")
             vectorstore.add_documents(chunks)
-            
-            # 4. Move to completed
-            shutil.move(pending_path, completed_path)
             print(f"[SUCCESS] Processed {file_name} and moved to completed queue.")
             
     except Exception as e:
